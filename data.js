@@ -74,6 +74,21 @@
     if (lv === 2) return [...pickN(R, N3.filter(ok), 1), ...pickN(R, N2.filter(ok), 1), ...pickN(R, far, 1)]; // むずかしいは3倍ちがい・2倍ちがいを1つずつと、10倍以上ちがいを1つ
     return pickN(R, [...far, ...near.slice(0, 2)], 3);
   }
+  // 2026-12-01 からの日（と練習・とことん）は、正解が大きさの何番目かがかたよらないように選ぶ。
+  // 前のやり方では正解が「大きさの真ん中」になりやすく（やさしい64%・ふつう91%。3つなら33%・4つなら50%のはず）、真ん中を選ぶだけで当たった（2026-11-30 おもしろさの見直し）。
+  // 選べる組をみな出し、正解より小さい選び肢の数（0〜n）を同じ割合で決めてから、その中の組を1つ選ぶ。使う倍率の種類は前と同じ。
+  const combos = (a, n) => (n === 0 ? [[]] : a.flatMap((f, i) => combos(a.slice(i + 1), n - 1).map((c) => [f, ...c])));
+  function distract2(R, x, lv) {
+    const a = round2(x), ok = (f) => { const v = round2(x * f); return v >= 1 && v !== a; };
+    let all;
+    if (lv === 2) { all = []; for (const f3 of N3.filter(ok)) for (const f2 of N2.filter(ok)) for (const ff of FAR.filter(ok)) all.push([f3, f2, ff]); }
+    else all = combos(lv === 0 ? FAR.filter(ok) : [...FAR.filter(ok), ...NEAR.filter(ok).slice(0, 2)], lv === 0 ? 2 : 3);
+    if (!all.length) return distract(R, x, lv);
+    const by = {}; for (const c of all) { const r = c.filter((f) => f < 1).length; (by[r] = by[r] || []).push(c); }
+    const rs = Object.keys(by).sort(), g = by[rs[ri(R, 0, rs.length - 1)]];
+    return g[ri(R, 0, g.length - 1)];
+  }
+  const NEW_PICK = "2026-12-01"; // この日からの今日の問題・上級は distract2（それより前の日の問題は変えない）
   const PLACE = ["町", "住宅地", "地いき", "まち全体"];
   const rainTxt = (mm, h) => (h > 1 ? `1時間${mm}mmの雨が${h}時間続いた` : `1時間に${mm}mmの雨`);
   const SIT = [
@@ -84,8 +99,8 @@
   ];
   function poolMake(mm, code, h) {
     const [m2, al] = AREA[code], x = poolsOf(mm, m2, h);
-    return (R, lv) => {
-      const si = ri(R, 0, SIT.length - 1), pi = ri(R, 0, PLACE.length - 1), fs = distract(R, x, lv);
+    return (R, lv, nu) => {
+      const si = ri(R, 0, SIT.length - 1), pi = ri(R, 0, PLACE.length - 1), fs = (nu ? distract2 : distract)(R, x, lv);
       const opts = shuffle(R, [x, ...fs.map((f) => x * f)]).map(cups);
       return { type: "act", media: MEDIA.kiroku, q: SIT[si](al, PLACE[pi], rainTxt(mm, h)), opts, ans: cups(x), rev: false, v: `${si}.${pi}:${fs.map((f) => [...FAR, ...NEAR].indexOf(f)).join(".")}` };
     };
@@ -195,7 +210,8 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const day = /\|(\d{4}-\d{2}-\d{2}):[dh]\d+$/.exec(String(tag)), nu = !day || day[1] >= NEW_PICK; // 日付の無い tag（練習・とことん）は新しいやり方
+    const p = k.make(rng(seedOf(tag)), k.lv, nu);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: k.gwhy, mm: k.mm || 0, pools: k.pools || 0, h: k.h || 0, area: k.area || "", src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
