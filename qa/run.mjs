@@ -18,7 +18,7 @@ const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: 
 const firstClose = async (q) => { if (await q.locator("#howto[open]").count()) await q.click("#howto-ok"); if (await q.evaluate(() => !!(window.Core && Core.coach && Core.coach.active()))) { await q.evaluate(() => { Core.coach.leave(); scrollTo(0, 0); }); await q.waitForTimeout(100); } }; // はじめての練習の吹き出しをやめてホームへ（sync-template の migrateFirstQa が足した）
 const G = createRequire(import.meta.url)(path.join(root, "data.js"));
 
-const PINS = "p30_1k_1:0.0:0.1,p100_1k_1:1.1:0.3,r100:2:3.0.1,f1000:0:1.3.4,p50_10h_1:2.2:4.6.2,p100_50h_1:0.1:5.7.0,fkijun:2:1.2.4,r120:1:4.1.0;p100_1k_1:3.3:2.0,p80_1k_1:2.2:2.0,p40_0.5k_1:1.2:5.2.0,p40_10k_1:3.0:4.2.3,ftaki:2:1.3.2,r50:1:3.4.1,p20_50h_1:1.1:5.6.0,p30_10h_1:1.3:5.7.0;f1l:1:4.0,p20_1k_1:3.3:0.1,p80_5k_1:0.2:4.0.2,p10_10k_1:0.3:5.1.0,p30_3k_3:1.1:4.7.0,p20_1k_3:0.1:4.7.0,fkijun:1:0.3.1,p40_1k_3:0.0:5.7.1"; // 過去の日の問題の印（変わったら過去の日の問題が変わった印。種類・言い方は足すだけでも変わる）
+const PINS = "p30_1k_1:0.0:0.1,p100_1k_1:1.1:0.3,r100:2:3.0.1,f1000:0:1.3.4,p50_10h_1:2.2:4.6.2,p100_50h_1:0.1:5.7.0,fkijun:2:1.2.4,r120:1:4.1.0;p100_1k_1:3.3:2.0,p80_1k_1:2.2:2.0,p40_0.5k_1:1.2:5.2.0,p40_10k_1:3.0:4.2.3,ftaki:2:1.3.2,r50:1:3.4.1,p20_50h_1:1.1:5.6.0,p30_10h_1:1.3:5.7.0;f1l:1:4.0,p20_1k_1:3.3:1.2,p80_5k_1:0.2:1.3.5,p10_10k_1:0.3:2.4.5,p30_3k_3:1.1:4.7.3,p20_1k_3:0.1:4.7.3,fkijun:1:0.3.1,p40_1k_3:0.0:4.7.0"; // 過去の日の問題の印（変わったら過去の日の問題が変わった印。種類・言い方は足すだけでも変わる）。2027-01-01 の分は 2026-11-30 に作り直した（12/8 から杯数のまちがいの選び肢の選び方を変えたため。12/7 までの日は変えていない）
 // ---- 1. 問題の作り方（ブラウザを使わない）----
 // 検算の式（ゲームとは別に書いた。data.js の答えがこれと合うかを見る。根拠は共有フォルダ games/ame-pool-research.md）
 // プール：25m×15m×1m。水の量（L）＝ 雨量(mm) × 広さ(m²)（1m²に1mmで1L）。1m³＝1000L
@@ -98,6 +98,17 @@ check("検算：1km²に1時間100mm＝10万m³＝プール約270杯（核の一
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-27 に作ったもの）
   // 1問目だけでなく、いくつかの日の5問と上級3問の全部（種類と言い方・選び肢の印）を見る（種類や言い方を足すと、全部の日の問題が変わるため。shigaisen-yomi #1 の CodeRabbit）
   const snap = ["2026-11-24", "2026-11-25", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
+  // 正解が「大きさの真ん中」にかたよらない（2026-11-30 おもしろさの見直し：真ん中を選ぶだけで、やさしい64%・ふつう91%当たった）
+  {
+    const num = (t) => { const x = t.replace(/[約杯,]/g, ""); return x.includes("万") ? parseFloat(x) * 1e4 : parseFloat(x); };
+    const mid = { 0: [0, 0], 1: [0, 0] };
+    for (let i = 0; i < 365; i++) {
+      const d = new Date(Date.parse("2026-12-08") + i * 864e5).toISOString().slice(0, 10);
+      for (const t of G.dailyTags(d)) { if (!/^p/.test(t)) continue; const P = G.make(t); if (!(P.lv in mid)) continue; const v = P.opts.map(num).sort((a, b) => a - b), r = v.indexOf(num(P.ans)); mid[P.lv][1]++; if (r > 0 && r < v.length - 1) mid[P.lv][0]++; }
+    }
+    const pe = mid[0][0] / mid[0][1], pn = mid[1][0] / mid[1][1];
+    check("2026-12-08 からの1年、杯数の問題で正解が大きさの真ん中にある割合が、やさしい50%以下・ふつう60%以下（でたらめなら33%・50%）", pe <= 0.5 && pn <= 0.6, `やさしい ${Math.round(pe * 100)}%・ふつう ${Math.round(pn * 100)}%`);
+  }
   check("過去の日（2026-11-24・11-25・2027-01-01）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
 }
 
